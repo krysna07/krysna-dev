@@ -24,6 +24,17 @@ PERJANJIAN_FILE = SECOND_BRAIN_DIR / "perjanjian.md"
 
 active_chat_ids = set()
 
+TEMPLATE_JADWAL = (
+    "Silakan salin dan isi template di bawah ini:\n\n"
+    "JADWAL PERJANJIAN KEGIATAN\n"
+    "Hari/Tanggal: \n"
+    "Waktu: [Jam mulai] – [Jam selesai] WITA\n"
+    "Tempat/Lokasi: [Nama tempat / alamat / link meeting]\n"
+    "Agenda: [Judul / tujuan kegiatan]\n"
+    "Peserta: [Nama-nama yang ikut]\n"
+    "Catatan: [Bawa barang apa / dress code / info tambahan]"
+)
+
 def load_second_brain_context() -> str:
     """Membaca semua file catatan (.md / .txt) dari folder second-brain."""
     context_data = ""
@@ -89,6 +100,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     logger.info(f"Pesan dari {user_name}: {user_message}")
 
     upper_msg = user_message.upper()
+    
+    # Jika user ingin membuat jadwal / perjanjian, berikan template
+    if any(keyword in upper_msg for keyword in ["BUAT JADWAL", "PERJANJIAN", "JANJI", "BOUAT JADWAL"]):
+        await update.message.reply_text(TEMPLATE_JADWAL)
+        return
+
+    # Jika user mengirimkan format jadwal yang sudah diisi
     if "JADWAL PERJANJIAN KEGIATAN" in upper_msg or "AGENDA:" in upper_msg:
         result_msg = save_appointment(user_message)
         await update.message.reply_text(f"✅ {result_msg}\n\nSaya akan mengirimkan notifikasi pengingat ke Anda sebelum kegiatan dimulai!")
@@ -182,7 +200,7 @@ def main():
     )
     application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
 
-    logger.info("Bot Telegram Second Brain + Appointment Reminder aktif...")
+    logger.info("Bot Telegram Second Brain + Template Perjanjian aktif...")
     application.run_polling()
 
 if __name__ == "__main__":

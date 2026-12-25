@@ -1,0 +1,295 @@
+{
+    "provider": {
+        "google": {
+            "models": {
+                "gemini-helium": {
+                    "modalities": {
+                        "input": [
+                            "text",
+                            "image"
+                        ]
+                    },
+                    "attachment": true
+                },
+                "gemini-2.5-flash": {
+                    "modalities": {
+                        "input": [
+                            "text",
+                            "image"
+                        ]
+                    },
+                    "attachment": true
+                },
+                "gemini-3.5-flash-lite": {
+                    "modalities": {
+                        "input": [
+                            "text",
+                            "image"
+                        ]
+                    },
+                    "attachment": true
+                }
+            }
+        },
+        "groq": {
+            "models": {
+                "gpt-oss-safeguard-20b": {
+                    "name": "GPT-OSS Safeguard 20B (Groq)"
+                },
+                "qwen/qwen3-32b": {
+                    "name": "Qwen 3 32B (Groq)"
+                },
+                "llama-3.3-70b-versatile": {
+                    "name": "Llama 3.3 70B (Groq)"
+                }
+            },
+            "name": "Groq",
+            "options": {
+                "apiKey": "{env:GROQ_API_KEY}",
+                "baseURL": "https://api.groq.com/openai/v1"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "openrouter": {
+            "models": {
+                "particle-ai/particle-1:free": {
+                    "name": "Particle 1 (Free - OpenRouter)"
+                },
+                "meta-llama/llama-3.3-70b-instruct:free": {
+                    "name": "Llama 3.3 70B (Free - OpenRouter)"
+                },
+                "deepseek/deepseek-r1:free": {
+                    "name": "DeepSeek R1 (Free - OpenRouter)"
+                }
+            },
+            "name": "OpenRouter",
+            "options": {
+                "apiKey": "{env:OPENROUTER_API_KEY}",
+                "baseURL": "https://openrouter.ai/api/v1"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "mistral": {
+            "models": {
+                "ministral-3-14b": {
+                    "name": "Ministral 3 14B (Mistral)"
+                },
+                "ministral-3-8b": {
+                    "name": "Ministral 3 8B (Mistral)"
+                },
+                "mistral-large-3": {
+                    "name": "Mistral Large 3 (Mistral)"
+                }
+            },
+            "name": "Mistral AI",
+            "options": {
+                "apiKey": "{env:MISTRAL_API_KEY}",
+                "baseURL": "https://api.mistral.ai/v1"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "xai": {
+            "models": {
+                "grok-2-mini": {
+                    "name": "Grok-2 Mini (xAI)"
+                },
+                "grok-2": {
+                    "name": "Grok-2 (xAI)"
+                }
+            },
+            "name": "xAI (Grok)",
+            "options": {
+                "apiKey": "{env:XAI_API_KEY}",
+                "baseURL": "https://api.x.ai/v1"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "cohere": {
+            "models": {
+                "command-a-03-2025": {
+                    "name": "Command A 111B (Cohere)"
+                }
+            },
+            "name": "Cohere",
+            "options": {
+                "apiKey": "{env:COHERE_API_KEY}",
+                "baseURL": "https://api.cohere.com/v2"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "cloudflare": {
+            "models": {
+                "@cf/google/gemma-4-26b-a4b-it": {
+                    "name": "Gemma 4 26B (Cloudflare)"
+                }
+            },
+            "name": "Cloudflare Workers AI",
+            "options": {
+                "apiKey": "{env:CLOUDFLARE_WORKERS_AI_API_KEY}",
+                "baseURL": "https://api.cloudflare.com/client/v4/accounts/PASTE_ACCOUNT_ID_CLOUDFLARE_KAMU/ai/v1"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "nvidia": {
+            "models": {
+                "deepseek-ai/deepseek-v4.1-flash": {
+                    "name": "DeepSeek V4.1 Flash (NVIDIA NIM)"
+                },
+                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+                    "name": "Nemotron 3 Nano Omni 30B Reasoning (NVIDIA NIM)"
+                }
+            },
+            "name": "NVIDIA NIM",
+            "options": {
+                "apiKey": "{env:NVIDIA_NIM_API_KEY}",
+                "baseURL": "https://integrate.api.nvidia.com/v1"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "inpherio": {
+            "models": {
+                "qwen3.5:0.8b": {
+                    "name": "Qwen 3.5 0.8B (Inpherio)"
+                }
+            },
+            "name": "Inpherio",
+            "options": {
+                "apiKey": "{env:INPHERIO_API_KEY}",
+                "baseURL": "https://inpherio.co.uk/v1"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "kilo": {
+            "models": {
+                "kilo-auto/free": {
+                    "name": "Auto Free Router (Kilo Code)"
+                },
+                "nvidia/nemotron-3-ultra-550b-a55b:free": {
+                    "name": "Nemotron 3 Ultra 550B (Free - Kilo)"
+                }
+            },
+            "name": "Kilo Code",
+            "options": {
+                "apiKey": "{env:KILO_CODE_API_KEY}",
+                "baseURL": "https://api.kilo.ai/api/gateway"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        },
+        "ariaseta": {
+            "models": {
+                "PASTE_ID_MODEL_ARIASETA_DI_SINI": {
+                    "name": "PASTE_ID_MODEL_ARIASETA_DI_SINI (Ariaseta)"
+                }
+            },
+            "name": "Router Ariaseta",
+            "options": {
+                "apiKey": "{env:ARIASETA_API_KEY}",
+                "baseURL": "PASTE_BASE_URL_ARIASETA_DI_SINI"
+            },
+            "npm": "@ai-sdk/openai-compatible"
+        }
+    },
+    "model": "google/gemini-3.5-flash-lite",
+    "$schema": "https://opencode.ai/config.json",
+    "mcp": {
+        "context7": {
+            "url": "https://mcp.context7.com/mcp",
+            "headers": {
+                "CONTEXT7_API_KEY": "ctx7sk-04fa6e0f-ef74-466c-a99b-0241ffcaf678"
+            },
+            "type": "remote"
+        },
+        "git": {
+            "type": "local",
+            "command": [
+                "npx",
+                "-y",
+                "@modelcontextprotocol/server-git",
+                "C:\\\\Users\\\\KRYSNA"
+            ],
+            "enabled": false
+        },
+        "playwright": {
+            "type": "local",
+            "command": [
+                "npx",
+                "-y",
+                "@modelcontextprotocol/server-playwright"
+            ],
+            "enabled": false
+        },
+        "browser": {
+            "type": "local",
+            "command": [
+                "npx",
+                "-y",
+                "@modelcontextprotocol/server-puppeteer"
+            ],
+            "enabled": true
+        },
+        "figcraft": {
+            "type": "local",
+            "command": [
+                "C:\\\\Users\\\\KRYSNA\\\\figcraft\\\\target\\\\release\\\\figcraft-cli.exe",
+                "mcp"
+            ],
+            "enabled": false
+        },
+        "canva": {
+            "type": "local",
+            "command": [
+                "npx",
+                "-y",
+                "mcp-server-canva"
+            ],
+            "enabled": false
+        },
+        "codegraph": {
+            "type": "local",
+            "command": [
+                "npx",
+                "-y",
+                "@cartographai/mcp-server-codegraph",
+                "C:\\\\Users\\\\KRYSNA"
+            ],
+            "enabled": true
+        },
+        "stitch": {
+            "type": "local",
+            "command": [
+                "npx",
+                "-y",
+                "stitch-mcp"
+            ],
+            "environment": {
+                "GOOGLE_CLOUD_PROJECT": "YOUR_PROJECT_ID"
+            },
+            "enabled": false
+        },
+        "notion": {
+            "type": "local",
+            "command": [
+                "npx",
+                "-y",
+                "@notionhq/notion-mcp-server"
+            ],
+            "environment": {
+                "NOTION_TOKEN": "YOUR_NOTION_TOKEN"
+            },
+            "enabled": true
+        },
+        "figga": {
+            "type": "local",
+            "command": [
+                "npx",
+                "-y",
+                "figma-developer-mcp",
+                "--stdio"
+            ],
+            "environment": {
+                "FIGMA_API_KEY": "YOUR_FIGMA_API_KEY"
+            },
+            "enabled": true
+        }
+    }
+}

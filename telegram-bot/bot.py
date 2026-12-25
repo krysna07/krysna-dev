@@ -1,5 +1,7 @@
 import os
 import logging
+import asyncio
+from pathlib import Path
 from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, MessageHandler, filters
 import httpx
@@ -15,44 +17,111 @@ logger = logging.getLogger(__name__)
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
+# Path to Second Brain folder
+SECOND_BRAIN_DIR = Path(__file__).parent / "second-brain"
+
+def load_second_brain_context() -> str:
+    """Membaca semua file catatan (.md / .txt) dari folder second-brain."""
+    context_data = ""
+    if not SECOND_BRAIN_DIR.exists():
+        return context_data
+    
+    for file_path in SECOND_BRAIN_DIR.glob("**/*"):
+        if file_path.suffix in [".md", ".txt"]:
+            try:
+                content = file_path.read_text(encoding="utf-8")
+                context_data += f"\n--- SUMBER: {file_path.name} ---\n{content}\n"
+            except Exception as e:
+                logger.error(f"Gagal membaca file {file_path.name}: {e}")
+    return context_data
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_message = update.message.text
     user_name = update.effective_user.first_name
     logger.info(f"Pesan dari {user_name}: {user_message}")
 
-    await update.message.reply_text("🤖 OpenCode sedang memproses pesan Anda...")
+    status_msg = await update.message.reply_text("🧠 Membaca Second Brain & memproses pesan...")
+
+    # Load Second Brain knowledge base
+    brain_context = load_second_brain_context()
+
+    system_prompt = (
+        "Anda adalah asisten Second Brain pribadi Krysna yang terhubung via Bot Telegram. "
+        "Gunakan catatan dari Second Brain di bawah ini untuk menjawab pertanyaan pengguna dengan akurat. "
+        "PENTING: Jangan pernah menggunakan tanda bintang (asterisk atau markdown bold **) di dalam teks balasan Anda. "
+        "Gunakan teks biasa yang bersih tanpa format bold/italic bintang.\n\n"
+        f"=== SECOND BRAIN KNOWLEDGE BASE ===\n{brain_context}\n==================================="
+    )
+
+    max_retries = 3
+    retry_delay = 15
+    reply_text = "Gagal memproses."
+
+    for attempt in range(max_retries):
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+                    params={"key": GEMINI_API_KEY},
+                    json={
+                        "contents": [
+                            {"role": "user", "parts": [{"text": system_prompt}]},
+                            {"role": "model", "parts": [{"text": "Baik, saya siap menjawab pertanyaan berdasarkan Second Brain tanpa menggunakan tanda bintang."}]},
+                            {"role": "user", "parts": [{"text": user_message}]}
+                        ]
+                    },
+                    timeout=30.0
+                )
+                if response.status_code == 200:
+                    data = response.json()
+                    reply_text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    break
+                elif response.status_code == 429:
+                    if attempt < max_retries - 1:
+                        try:
+                            await context.bot.edit_message_text(
+                                chat_id=update.effective_chat.id,
+                                message_id=status_msg.message_id,
+                                text=f"⚠️ Kuota Free Tier Gemini tercapai (Rate Limit 429). Menunggu {retry_delay} detik..."
+                            )
+                        except Exception:
+                            pass
+                        await asyncio.sleep(retry_delay)
+                        continue
+                    else:
+                        reply_text = "⚠️ Kuota gratis Gemini API (Free Tier) sedang habis. Mohon tunggu 1-2 menit."
+                else:
+                    reply_text = f"Gagal menghubungi API AI (Status {response.status_code}): {response.text}"
+                    break
+        except Exception as e:
+            reply_text = f"Terjadi kesalahan sistem: {str(e)}"
+            break
 
     try:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-                params={"key": GEMINI_API_KEY},
-                json={
-                    "contents": [{
-                        "parts": [{"text": f"Anda adalah asisten AI coding OpenCode. Pertanyaan pengguna: {user_message}"}]
-                    }]
-                },
-                timeout=30.0
-            )
-            if response.status_code == 200:
-                data = response.json()
-                reply_text = data["candidates"][0]["content"]["parts"][0]["text"]
-            else:
-                reply_text = f"Gagal menghubungi API AI: {response.text}"
-    except Exception as e:
-        reply_text = f"Terjadi kesalahan sistem: {str(e)}"
-
-    await update.message.reply_text(reply_text)
+        await context.bot.edit_message_text(
+            chat_id=update.effective_chat.id,
+            message_id=status_msg.message_id,
+            text=reply_text
+        )
+    except Exception:
+        await update.message.reply_text(reply_text)
 
 def main():
     if not TELEGRAM_BOT_TOKEN:
         logger.error("TELEGRAM_BOT_TOKEN belum disetel di file .env!")
         return
 
-    application = ApplicationBuilder().token(TELEGRAM_BOT_TOKEN).build()
+    application = (
+        ApplicationBuilder()
+        .token(TELEGRAM_BOT_TOKEN)
+        .connect_timeout(30.0)
+        .read_timeout(30.0)
+        .write_timeout(30.0)
+        .build()
+    )
     application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
 
-    logger.info("Bot Telegram OpenCode aktif dan mendengarkan pesan...")
+    logger.info("Bot Telegram Second Brain aktif dan mendengarkan pesan...")
     application.run_polling()
 
 if __name__ == "__main__":

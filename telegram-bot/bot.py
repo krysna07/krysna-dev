@@ -89,7 +89,7 @@ async def reminder_worker(application):
 
 async def post_init(application):
     """Menjalankan background task saat bot diinisialisasi."""
-    application.create_task(reminder_worker(application))
+    asyncio.create_task(reminder_worker(application))
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_message = update.message.text
@@ -101,15 +101,15 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     upper_msg = user_message.upper()
     
-    # Jika user ingin membuat jadwal / perjanjian, berikan template
-    if any(keyword in upper_msg for keyword in ["BUAT JADWAL", "PERJANJIAN", "JANJI", "BOUAT JADWAL"]):
-        await update.message.reply_text(TEMPLATE_JADWAL)
-        return
-
     # Jika user mengirimkan format jadwal yang sudah diisi
-    if "JADWAL PERJANJIAN KEGIATAN" in upper_msg or "AGENDA:" in upper_msg:
+    if "JADWAL PERJANJIAN KEGIATAN" in upper_msg or ("AGENDA:" in upper_msg and "WAKTU:" in upper_msg):
         result_msg = save_appointment(user_message)
         await update.message.reply_text(f"✅ {result_msg}\n\nSaya akan mengirimkan notifikasi pengingat ke Anda sebelum kegiatan dimulai!")
+        return
+
+    # Jika user ingin membuat jadwal / perjanjian, berikan template
+    if any(kw in upper_msg for kw in ["JADWAL", "PERJANJIAN", "JANJI", "BUAT JADWAL", "MEMBUAT JADWAL"]):
+        await update.message.reply_text(TEMPLATE_JADWAL)
         return
 
     lower_msg = user_message.lower()

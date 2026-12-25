@@ -145,7 +145,6 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 data = response.json()
                 reply_text = data["candidates"][0]["content"]["parts"][0]["text"]
 
-                # Jika ada indikasi struk/pengeluaran di caption atau hasil analisis
                 if any(kw in caption.lower() for kw in ["beli", "bayar", "struk", "belanja", "pengeluaran", "uang", "harga"]):
                     save_expense(f"[Dari Foto] {caption} -> {reply_text}")
                     reply_text += "\n\n✅ Informasi keuangan/transaksi dari foto telah dicatat otomatis ke Second Brain!"
@@ -174,24 +173,24 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     upper_msg = user_message.upper()
     lower_msg = user_message.lower()
 
-    # 1. Cek apakah user ingin membuat jadwal / perjanjian
-    if any(kw in upper_msg for kw in ["JADWAL", "PERJANJIAN", "JANJI", "BUAT JADWAL", "MEMBUAT JADWAL"]):
-        await update.message.reply_text(TEMPLATE_JADWAL)
-        return
-
-    # 2. Cek apakah user mengirimkan format jadwal yang sudah diisi
+    # PRIORITAS 1: Jika user mengirimkan format jadwal yang sudah diisi
     if "JADWAL PERJANJIAN KEGIATAN" in upper_msg or ("AGENDA:" in upper_msg and "WAKTU:" in upper_msg):
         result_msg = save_appointment(user_message)
         await update.message.reply_text(f"✅ {result_msg}\n\nSaya akan mengirimkan notifikasi pengingat ke Anda sebelum kegiatan dimulai!")
         return
 
-    # 3. Cek apakah user mencatat pengeluaran keuangan
+    # PRIORITAS 2: Jika user ingin meminta template jadwal baru
+    if any(kw in upper_msg for kw in ["BUAT JADWAL", "MEMBUAT JADWAL", "BUAT JANJI", "MBUAT JANJI", "MINTA TEMPLATE JADWAL"]):
+        await update.message.reply_text(TEMPLATE_JADWAL)
+        return
+
+    # PRIORITAS 3: Jika user mencatat pengeluaran keuangan
     if any(kw in lower_msg for kw in ["beli ", "keluar ", "bayar ", "habis ", "pengeluaran ", "rp ", "ribu", "rb ", "k "]):
         result_msg = save_expense(user_message)
         await update.message.reply_text(f"💰 {result_msg}\n\nDetail pengeluaran telah dicatat otomatis!")
         return
 
-    # 4. Cek apakah user mencatat catatan biasa
+    # PRIORITAS 4: Jika user mencatat catatan biasa
     if lower_msg.startswith(("catat:", "tulis:", "ingat:", "note:")):
         content_to_save = user_message.split(":", 1)[1].strip()
         result_msg = save_to_second_brain(content_to_save)
@@ -280,7 +279,7 @@ def main():
     application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
     application.add_handler(MessageHandler(filters.PHOTO, handle_photo))
 
-    logger.info("Bot Telegram Second Brain + Vision + Expense + Appointment aktif...")
+    logger.info("Bot Telegram Second Brain + Template Priority aktif...")
     application.run_polling()
 
 if __name__ == "__main__":

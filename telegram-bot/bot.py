@@ -19,6 +19,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 # Path to Second Brain folder
 SECOND_BRAIN_DIR = Path(__file__).parent / "second-brain"
+CATATAN_UTAMA = SECOND_BRAIN_DIR / "catatan-utama.md"
 
 def load_second_brain_context() -> str:
     """Membaca semua file catatan (.md / .txt) dari folder second-brain."""
@@ -35,10 +36,31 @@ def load_second_brain_context() -> str:
                 logger.error(f"Gagal membaca file {file_path.name}: {e}")
     return context_data
 
+def save_to_second_brain(text_to_save: str) -> str:
+    """Menyimpan catatan baru secara otomatis ke catatan-utama.md."""
+    if not SECOND_BRAIN_DIR.exists():
+        SECOND_BRAIN_DIR.mkdir(parents=True, exist_ok=True)
+    
+    entry = f"\n- {text_to_save}\n"
+    if not CATATAN_UTAMA.exists():
+        CATATAN_UTAMA.write_text("# Catatan Otomatis dari Telegram\n" + entry, encoding="utf-8")
+    else:
+        with open(CATATAN_UTAMA, "a", encoding="utf-8") as f:
+            f.write(entry)
+    return "Catatan berhasil disimpan ke Second Brain!"
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_message = update.message.text
     user_name = update.effective_user.first_name
     logger.info(f"Pesan dari {user_name}: {user_message}")
+
+    # Cek apakah pengguna ingin mencatat sesuatu secara otomatis
+    lower_msg = user_message.lower()
+    if lower_msg.startswith(("catat:", "tulis:", "ingat:", "note:")):
+        content_to_save = user_message.split(":", 1)[1].strip()
+        result_msg = save_to_second_brain(content_to_save)
+        await update.message.reply_text(f"✅ {result_msg}\n\nIsi catatan:\n\"{content_to_save}\"")
+        return
 
     status_msg = await update.message.reply_text("🧠 Membaca Second Brain & memproses pesan...")
 
@@ -121,7 +143,7 @@ def main():
     )
     application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
 
-    logger.info("Bot Telegram Second Brain aktif dan mendengarkan pesan...")
+    logger.info("Bot Telegram Second Brain + Auto-Save aktif dan mendengarkan pesan...")
     application.run_polling()
 
 if __name__ == "__main__":

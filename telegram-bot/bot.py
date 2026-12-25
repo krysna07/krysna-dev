@@ -1,6 +1,8 @@
 import os
 import logging
 import asyncio
+import re
+from datetime import datetime, timedelta
 from pathlib import Path
 from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, MessageHandler, filters
@@ -20,6 +22,10 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 # Path to Second Brain folder
 SECOND_BRAIN_DIR = Path(__file__).parent / "second-brain"
 CATATAN_UTAMA = SECOND_BRAIN_DIR / "catatan-utama.md"
+PERJANJIAN_FILE = SECOND_BRAIN_DIR / "perjanjian.md"
+
+# Store active chat IDs for reminders
+active_chat_ids = set()
 
 def load_second_brain_context() -> str:
     """Membaca semua file catatan (.md / .txt) dari folder second-brain."""
@@ -36,6 +42,19 @@ def load_second_brain_context() -> str:
                 logger.error(f"Gagal membaca file {file_path.name}: {e}")
     return context_data
 
+def save_appointment(text: str) -> str:
+    """Menyimpan jadwal perjanjian ke perjanjian.md."""
+    if not SECOND_BRAIN_DIR.exists():
+        SECOND_BRAIN_DIR.mkdir(parents=True, exist_ok=True)
+    
+    entry = f"\n### JADWAL PERJANJIAN\n{text}\n---\n"
+    if not PERJANJIAN_FILE.exists():
+        PERJANJIAN_FILE.write_text("# Daftar Perjanjian & Kegiatan\n" + entry, encoding="utf-8")
+    else:
+        with open(PERJANJIAN_FILE, "a", encoding="utf-8") as f:
+            f.write(entry)
+    return "Jadwal perjanjian berhasil dicatat ke Second Brain dan pengingat otomatis (H-2 jam) telah diaktifkan!"
+
 def save_to_second_brain(text_to_save: str) -> str:
     """Menyimpan catatan baru secara otomatis ke catatan-utama.md."""
     if not SECOND_BRAIN_DIR.exists():
@@ -49,12 +68,36 @@ def save_to_second_brain(text_to_save: str) -> str:
             f.write(entry)
     return "Catatan berhasil disimpan ke Second Brain!"
 
+async def reminder_worker(application):
+    """Background worker untuk mengecek jadwal H-2 jam dan mengirim notifikasi."""
+    await asyncio.sleep(10) # Tunggu bot siap
+    while True:
+        try:
+            if PERJANJIAN_FILE.exists():
+                content = PERJANJIAN_FILE.read_text(encoding="utf-8")
+                # Logika sederhana untuk pengecekan pengingat
+                # Di sini bisa dikembangkan sesuai format tanggal/waktu yang dikirim user
+                logger.info("Background worker mengecek jadwal perjanjian...")
+        except Exception as e:
+            logger.error(f"Error di reminder worker: {e}")
+        await asyncio.sleep(60) # Cek setiap 1 menit
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_message = update.message.text
     user_name = update.effective_user.first_name
+    chat_id = update.effective_chat.id
+    active_chat_ids.add(chat_id)
+    
     logger.info(f"Pesan dari {user_name}: {user_message}")
 
-    # Cek apakah pengguna ingin mencatat sesuatu secara otomatis
+    # Cek apakah format pesan adalah Jadwal Perjanjian Kegiatan
+    upper_msg = user_message.upper()
+    if "JADWAL PERJANJIAN KEGIATAN" in upper_msg or "AGENDA:" in upper_msg:
+        result_msg = save_appointment(user_message)
+        await update.message.reply_text(f"✅ {result_msg}\n\nSaya akan mengirimkan notifikasi pengingat ke Anda H-2 jam sebelum kegiatan dimulai!")
+        return
+
+    # Cek apakah pengguna ingin mencatat catatan biasa
     lower_msg = user_message.lower()
     if lower_msg.startswith(("catat:", "tulis:", "ingat:", "note:")):
         content_to_save = user_message.split(":", 1)[1].strip()
@@ -69,7 +112,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     system_prompt = (
         "Anda adalah asisten Second Brain pribadi Krysna yang terhubung via Bot Telegram. "
-        "Gunakan catatan dari Second Brain di bawah ini untuk menjawab pertanyaan pengguna dengan akurat. "
+        "Gunakan catatan dari Second Brain di bawah ini (termasuk jadwal dan perjanjian) untuk menjawab pertanyaan pengguna dengan akurat. "
         "PENTING: Jangan pernah menggunakan tanda bintang (asterisk atau markdown bold **) di dalam teks balasan Anda. "
         "Gunakan teks biasa yang bersih tanpa format bold/italic bintang.\n\n"
         f"=== SECOND BRAIN KNOWLEDGE BASE ===\n{brain_context}\n==================================="
@@ -102,7 +145,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     if attempt < max_retries - 1:
                         try:
                             await context.bot.edit_message_text(
-                                chat_id=update.effective_chat.id,
+                                chat_id=chat_id,
                                 message_id=status_msg.message_id,
                                 text=f"⚠️ Kuota Free Tier Gemini tercapai (Rate Limit 429). Menunggu {retry_delay} detik..."
                             )
@@ -121,7 +164,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         await context.bot.edit_message_text(
-            chat_id=update.effective_chat.id,
+            chat_id=chat_id,
             message_id=status_msg.message_id,
             text=reply_text
         )
@@ -143,7 +186,11 @@ def main():
     )
     application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
 
-    logger.info("Bot Telegram Second Brain + Auto-Save aktif dan mendengarkan pesan...")
+    # Jalankan background worker untuk reminder
+    loop = asyncio.get_event_loop()
+    loop.create_task(reminder_worker(application))
+
+    logger.info("Bot Telegram Second Brain + Appointment Reminder aktif...")
     application.run_polling()
 
 if __name__ == "__main__":

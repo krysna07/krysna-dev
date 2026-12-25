@@ -1,6 +1,8 @@
 import os
 import logging
 import asyncio
+import base64
+from datetime import datetime
 from pathlib import Path
 from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, MessageHandler, filters
@@ -21,6 +23,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 SECOND_BRAIN_DIR = Path(__file__).parent / "second-brain"
 CATATAN_UTAMA = SECOND_BRAIN_DIR / "catatan-utama.md"
 PERJANJIAN_FILE = SECOND_BRAIN_DIR / "perjanjian.md"
+PENGELUARAN_FILE = SECOND_BRAIN_DIR / "pengeluaran.md"
 
 active_chat_ids = set()
 
@@ -63,6 +66,20 @@ def save_appointment(text: str) -> str:
             f.write(entry)
     return "Jadwal perjanjian berhasil dicatat ke Second Brain dan pengingat otomatis telah diaktifkan!"
 
+def save_expense(text: str) -> str:
+    """Menyimpan catatan pengeluaran ke pengeluaran.md."""
+    if not SECOND_BRAIN_DIR.exists():
+        SECOND_BRAIN_DIR.mkdir(parents=True, exist_ok=True)
+    
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    entry = f"\n- [{timestamp}] {text}\n"
+    if not PENGELUARAN_FILE.exists():
+        PENGELUARAN_FILE.write_text("# Catatan Pengeluaran & Keuangan\n" + entry, encoding="utf-8")
+    else:
+        with open(PENGELUARAN_FILE, "a", encoding="utf-8") as f:
+            f.write(entry)
+    return "Pengeluaran berhasil dicatat ke Second Brain!"
+
 def save_to_second_brain(text_to_save: str) -> str:
     """Menyimpan catatan baru secara otomatis ke catatan-utama.md."""
     if not SECOND_BRAIN_DIR.exists():
@@ -91,6 +108,61 @@ async def post_init(application):
     """Menjalankan background task saat bot diinisialisasi."""
     asyncio.create_task(reminder_worker(application))
 
+async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_name = update.effective_user.first_name
+    chat_id = update.effective_chat.id
+    logger.info(f"Menerima foto dari {user_name}")
+
+    status_msg = await update.message.reply_text("📸 Menerima foto... Sedang membaca gambar dengan AI Vision...")
+
+    try:
+        photo_file = await update.message.photo[-1].get_file()
+        photo_bytes = await photo_file.download_as_bytearray()
+        image_b64 = base64.b64encode(photo_bytes).decode("utf-8")
+
+        caption = update.message.caption or "Analisis dan ekstrak informasi penting dari foto ini (seperti struk belanja, catatan, atau jadwal). PENTING: Jangan gunakan tanda bintang (**)."
+
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+                params={"key": GEMINI_API_KEY},
+                json={
+                    "contents": [{
+                        "parts": [
+                            {"text": f"Anda adalah asisten Second Brain pribadi Krysna. Instruksi pengguna: {caption}. PENTING: Jangan gunakan tanda bintang (markdown bold **) pada balasan Anda."},
+                            {
+                                "inline_data": {
+                                    "mime_type": "image/jpeg",
+                                    "data": image_b64
+                                }
+                            }
+                        ]
+                    }]
+                },
+                timeout=60.0
+            )
+            if response.status_code == 200:
+                data = response.json()
+                reply_text = data["candidates"][0]["content"]["parts"][0]["text"]
+
+                # Jika ada indikasi struk/pengeluaran di caption atau hasil analisis
+                if any(kw in caption.lower() for kw in ["beli", "bayar", "struk", "belanja", "pengeluaran", "uang", "harga"]):
+                    save_expense(f"[Dari Foto] {caption} -> {reply_text}")
+                    reply_text += "\n\n✅ Informasi keuangan/transaksi dari foto telah dicatat otomatis ke Second Brain!"
+            else:
+                reply_text = f"Gagal menganalisis gambar: {response.text}"
+    except Exception as e:
+        reply_text = f"Terjadi kesalahan saat memproses foto: {str(e)}"
+
+    try:
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=status_msg.message_id,
+            text=reply_text
+        )
+    except Exception:
+        await update.message.reply_text(reply_text)
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_message = update.message.text
     user_name = update.effective_user.first_name
@@ -100,19 +172,26 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     logger.info(f"Pesan dari {user_name}: {user_message}")
 
     upper_msg = user_message.upper()
-    
-    # Jika user mengirimkan format jadwal yang sudah diisi
+    lower_msg = user_message.lower()
+
+    # 1. Cek apakah user ingin membuat jadwal / perjanjian
+    if any(kw in upper_msg for kw in ["JADWAL", "PERJANJIAN", "JANJI", "BUAT JADWAL", "MEMBUAT JADWAL"]):
+        await update.message.reply_text(TEMPLATE_JADWAL)
+        return
+
+    # 2. Cek apakah user mengirimkan format jadwal yang sudah diisi
     if "JADWAL PERJANJIAN KEGIATAN" in upper_msg or ("AGENDA:" in upper_msg and "WAKTU:" in upper_msg):
         result_msg = save_appointment(user_message)
         await update.message.reply_text(f"✅ {result_msg}\n\nSaya akan mengirimkan notifikasi pengingat ke Anda sebelum kegiatan dimulai!")
         return
 
-    # Jika user ingin membuat jadwal / perjanjian, berikan template
-    if any(kw in upper_msg for kw in ["JADWAL", "PERJANJIAN", "JANJI", "BUAT JADWAL", "MEMBUAT JADWAL"]):
-        await update.message.reply_text(TEMPLATE_JADWAL)
+    # 3. Cek apakah user mencatat pengeluaran keuangan
+    if any(kw in lower_msg for kw in ["beli ", "keluar ", "bayar ", "habis ", "pengeluaran ", "rp ", "ribu", "rb ", "k "]):
+        result_msg = save_expense(user_message)
+        await update.message.reply_text(f"💰 {result_msg}\n\nDetail pengeluaran telah dicatat otomatis!")
         return
 
-    lower_msg = user_message.lower()
+    # 4. Cek apakah user mencatat catatan biasa
     if lower_msg.startswith(("catat:", "tulis:", "ingat:", "note:")):
         content_to_save = user_message.split(":", 1)[1].strip()
         result_msg = save_to_second_brain(content_to_save)
@@ -125,7 +204,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     system_prompt = (
         "Anda adalah asisten Second Brain pribadi Krysna yang terhubung via Bot Telegram. "
-        "Gunakan catatan dari Second Brain di bawah ini (termasuk jadwal dan perjanjian) untuk menjawab pertanyaan pengguna dengan akurat. "
+        "Gunakan catatan dari Second Brain di bawah ini (termasuk jadwal, perjanjian, dan catatan pengeluaran keuangan) untuk menjawab pertanyaan pengguna dengan akurat. "
         "PENTING: Jangan pernah menggunakan tanda bintang (asterisk atau markdown bold **) di dalam teks balasan Anda. "
         "Gunakan teks biasa yang bersih tanpa format bold/italic bintang.\n\n"
         f"=== SECOND BRAIN KNOWLEDGE BASE ===\n{brain_context}\n==================================="
@@ -199,8 +278,9 @@ def main():
         .build()
     )
     application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
+    application.add_handler(MessageHandler(filters.PHOTO, handle_photo))
 
-    logger.info("Bot Telegram Second Brain + Template Perjanjian aktif...")
+    logger.info("Bot Telegram Second Brain + Vision + Expense + Appointment aktif...")
     application.run_polling()
 
 if __name__ == "__main__":

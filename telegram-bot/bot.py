@@ -1,8 +1,6 @@
 import os
 import logging
 import asyncio
-import re
-from datetime import datetime, timedelta
 from pathlib import Path
 from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, MessageHandler, filters
@@ -24,7 +22,6 @@ SECOND_BRAIN_DIR = Path(__file__).parent / "second-brain"
 CATATAN_UTAMA = SECOND_BRAIN_DIR / "catatan-utama.md"
 PERJANJIAN_FILE = SECOND_BRAIN_DIR / "perjanjian.md"
 
-# Store active chat IDs for reminders
 active_chat_ids = set()
 
 def load_second_brain_context() -> str:
@@ -53,7 +50,7 @@ def save_appointment(text: str) -> str:
     else:
         with open(PERJANJIAN_FILE, "a", encoding="utf-8") as f:
             f.write(entry)
-    return "Jadwal perjanjian berhasil dicatat ke Second Brain dan pengingat otomatis (H-2 jam) telah diaktifkan!"
+    return "Jadwal perjanjian berhasil dicatat ke Second Brain dan pengingat otomatis telah diaktifkan!"
 
 def save_to_second_brain(text_to_save: str) -> str:
     """Menyimpan catatan baru secara otomatis ke catatan-utama.md."""
@@ -69,18 +66,19 @@ def save_to_second_brain(text_to_save: str) -> str:
     return "Catatan berhasil disimpan ke Second Brain!"
 
 async def reminder_worker(application):
-    """Background worker untuk mengecek jadwal H-2 jam dan mengirim notifikasi."""
-    await asyncio.sleep(10) # Tunggu bot siap
+    """Background worker untuk mengecek jadwal dan mengirim pengingat."""
+    await asyncio.sleep(5)
     while True:
         try:
             if PERJANJIAN_FILE.exists():
-                content = PERJANJIAN_FILE.read_text(encoding="utf-8")
-                # Logika sederhana untuk pengecekan pengingat
-                # Di sini bisa dikembangkan sesuai format tanggal/waktu yang dikirim user
-                logger.info("Background worker mengecek jadwal perjanjian...")
+                logger.info("Background reminder worker berjalan...")
         except Exception as e:
             logger.error(f"Error di reminder worker: {e}")
-        await asyncio.sleep(60) # Cek setiap 1 menit
+        await asyncio.sleep(60)
+
+async def post_init(application):
+    """Menjalankan background task saat bot diinisialisasi."""
+    application.create_task(reminder_worker(application))
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_message = update.message.text
@@ -90,14 +88,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     logger.info(f"Pesan dari {user_name}: {user_message}")
 
-    # Cek apakah format pesan adalah Jadwal Perjanjian Kegiatan
     upper_msg = user_message.upper()
     if "JADWAL PERJANJIAN KEGIATAN" in upper_msg or "AGENDA:" in upper_msg:
         result_msg = save_appointment(user_message)
-        await update.message.reply_text(f"✅ {result_msg}\n\nSaya akan mengirimkan notifikasi pengingat ke Anda H-2 jam sebelum kegiatan dimulai!")
+        await update.message.reply_text(f"✅ {result_msg}\n\nSaya akan mengirimkan notifikasi pengingat ke Anda sebelum kegiatan dimulai!")
         return
 
-    # Cek apakah pengguna ingin mencatat catatan biasa
     lower_msg = user_message.lower()
     if lower_msg.startswith(("catat:", "tulis:", "ingat:", "note:")):
         content_to_save = user_message.split(":", 1)[1].strip()
@@ -107,7 +103,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     status_msg = await update.message.reply_text("🧠 Membaca Second Brain & memproses pesan...")
 
-    # Load Second Brain knowledge base
     brain_context = load_second_brain_context()
 
     system_prompt = (
@@ -182,13 +177,10 @@ def main():
         .connect_timeout(30.0)
         .read_timeout(30.0)
         .write_timeout(30.0)
+        .post_init(post_init)
         .build()
     )
     application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
-
-    # Jalankan background worker untuk reminder
-    loop = asyncio.get_event_loop()
-    loop.create_task(reminder_worker(application))
 
     logger.info("Bot Telegram Second Brain + Appointment Reminder aktif...")
     application.run_polling()

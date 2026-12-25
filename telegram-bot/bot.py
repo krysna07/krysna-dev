@@ -67,7 +67,7 @@ def save_appointment(text: str) -> str:
     return "Jadwal perjanjian berhasil dicatat ke Second Brain dan pengingat otomatis telah diaktifkan!"
 
 def save_expense(text: str) -> str:
-    """Menyimpan catatan pengeluaran ke pengeluaran.md."""
+    """Menyimpan catatan pengeluaran / saldo dompet ke pengeluaran.md."""
     if not SECOND_BRAIN_DIR.exists():
         SECOND_BRAIN_DIR.mkdir(parents=True, exist_ok=True)
     
@@ -78,7 +78,7 @@ def save_expense(text: str) -> str:
     else:
         with open(PENGELUARAN_FILE, "a", encoding="utf-8") as f:
             f.write(entry)
-    return "Pengeluaran berhasil dicatat ke Second Brain!"
+    return "Keuangan & sisa saldo berhasil dicatat ke Second Brain!"
 
 def save_to_second_brain(text_to_save: str) -> str:
     """Menyimpan catatan baru secara otomatis ke catatan-utama.md."""
@@ -120,7 +120,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         photo_bytes = await photo_file.download_as_bytearray()
         image_b64 = base64.b64encode(photo_bytes).decode("utf-8")
 
-        caption = update.message.caption or "Analisis dan ekstrak informasi penting dari foto ini (seperti struk belanja, catatan, atau jadwal). PENTING: Jangan gunakan tanda bintang (**)."
+        caption = update.message.caption or "Analisis dan ekstrak informasi penting dari foto ini (seperti struk belanja, catatan, atau sisa saldo). PENTING: Jangan gunakan tanda bintang (**)."
 
         async with httpx.AsyncClient() as client:
             response = await client.post(
@@ -145,9 +145,9 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 data = response.json()
                 reply_text = data["candidates"][0]["content"]["parts"][0]["text"]
 
-                if any(kw in caption.lower() for kw in ["beli", "bayar", "struk", "belanja", "pengeluaran", "uang", "harga"]):
+                if any(kw in caption.lower() for kw in ["beli", "bayar", "struk", "belanja", "pengeluaran", "uang", "harga", "saldo", "dompet"]):
                     save_expense(f"[Dari Foto] {caption} -> {reply_text}")
-                    reply_text += "\n\n✅ Informasi keuangan/transaksi dari foto telah dicatat otomatis ke Second Brain!"
+                    reply_text += "\n\n✅ Informasi keuangan dari foto telah dicatat otomatis ke Second Brain!"
             else:
                 reply_text = f"Gagal menganalisis gambar: {response.text}"
     except Exception as e:
@@ -173,24 +173,24 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     upper_msg = user_message.upper()
     lower_msg = user_message.lower()
 
-    # PRIORITAS 1: Jika user mengirimkan format jadwal yang sudah diisi
+    # 1. PRIORITAS: Jika user mengirimkan format jadwal yang sudah diisi
     if "JADWAL PERJANJIAN KEGIATAN" in upper_msg or ("AGENDA:" in upper_msg and "WAKTU:" in upper_msg):
         result_msg = save_appointment(user_message)
         await update.message.reply_text(f"✅ {result_msg}\n\nSaya akan mengirimkan notifikasi pengingat ke Anda sebelum kegiatan dimulai!")
         return
 
-    # PRIORITAS 2: Jika user ingin meminta template jadwal baru
+    # 2. PRIORITAS: Jika user ingin meminta template jadwal baru
     if any(kw in upper_msg for kw in ["BUAT JADWAL", "MEMBUAT JADWAL", "BUAT JANJI", "MBUAT JANJI", "MINTA TEMPLATE JADWAL"]):
         await update.message.reply_text(TEMPLATE_JADWAL)
         return
 
-    # PRIORITAS 3: Jika user mencatat pengeluaran keuangan
-    if any(kw in lower_msg for kw in ["beli ", "keluar ", "bayar ", "habis ", "pengeluaran ", "rp ", "ribu", "rb ", "k "]):
+    # 3. PRIORITAS: Jika user mencatat keuangan / pengeluaran / sisa saldo dompet (misal: "sisa uang 150rb", "beli makan 25rb", "saldo dompet 500k")
+    if any(kw in lower_msg for kw in ["sisa ", "saldo", "dompet", "beli ", "keluar ", "bayar ", "habis ", "pengeluaran ", "rp ", "ribu", "rb ", "k "]):
         result_msg = save_expense(user_message)
-        await update.message.reply_text(f"💰 {result_msg}\n\nDetail pengeluaran telah dicatat otomatis!")
+        await update.message.reply_text(f"💰 {result_msg}\n\nInformasi keuangan telah dicatat otomatis ke Second Brain!")
         return
 
-    # PRIORITAS 4: Jika user mencatat catatan biasa
+    # 4. PRIORITAS: Jika user mencatat catatan biasa
     if lower_msg.startswith(("catat:", "tulis:", "ingat:", "note:")):
         content_to_save = user_message.split(":", 1)[1].strip()
         result_msg = save_to_second_brain(content_to_save)
@@ -203,7 +203,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     system_prompt = (
         "Anda adalah asisten Second Brain pribadi Krysna yang terhubung via Bot Telegram. "
-        "Gunakan catatan dari Second Brain di bawah ini (termasuk jadwal, perjanjian, dan catatan pengeluaran keuangan) untuk menjawab pertanyaan pengguna dengan akurat. "
+        "Gunakan catatan dari Second Brain di bawah ini (termasuk jadwal, perjanjian, dan catatan pengeluaran/sisa saldo dompet) untuk menjawab pertanyaan pengguna dengan akurat. "
         "PENTING: Jangan pernah menggunakan tanda bintang (asterisk atau markdown bold **) di dalam teks balasan Anda. "
         "Gunakan teks biasa yang bersih tanpa format bold/italic bintang.\n\n"
         f"=== SECOND BRAIN KNOWLEDGE BASE ===\n{brain_context}\n==================================="
@@ -279,7 +279,7 @@ def main():
     application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
     application.add_handler(MessageHandler(filters.PHOTO, handle_photo))
 
-    logger.info("Bot Telegram Second Brain + Template Priority aktif...")
+    logger.info("Bot Telegram Second Brain + Wallet Balance & Expenses aktif...")
     application.run_polling()
 
 if __name__ == "__main__":
